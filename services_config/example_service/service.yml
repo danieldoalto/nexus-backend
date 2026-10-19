@@ -1,0 +1,30 @@
+id: "example_service"
+name: "Example Service"
+description: "Servico de exemplo (systemd) usado como modelo para criar os seus. Edite os comandos para o servico real desta maquina."
+tags:
+  - "exemplo"
+  - "systemd"
+
+# Comandos principais executados pelo backend (status/start/stop/restart).
+# Sempre comandos Linux; use `sudo` quando o servico exigir privilegio.
+core_commands:
+  status: "systemctl is-active example_service"
+  start: "sudo systemctl start example_service"
+  stop: "sudo systemctl stop example_service"
+  restart: "sudo systemctl restart example_service"
+
+# Links de acesso rapido exibidos no dashboard (opcional).
+links:
+  - id: "app"
+    name: "Abrir App"
+    url: "http://localhost:3000"
+    kind: "web"            # web | admin | docs | monitoring | other
+    open_mode: "window"    # tab | window | external
+
+# Scripts customizados que aparecem como botoes no detalhe do servico (opcional).
+custom_scripts:
+  - id: "status_detalhado"
+    name: "Status detalhado"
+    type: "bash"           # bash | python
+    file: "status.sh"
+    timeout: 10

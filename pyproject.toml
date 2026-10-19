@@ -1,0 +1,11 @@
+[project]
+name = "nexus-backend"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.139.0",
+    "fastmcp>=3.4.4",
+    "pydantic>=2.13.4",
+    "pyyaml>=6.0.3",
+    "uvicorn>=0.51.0",
+]

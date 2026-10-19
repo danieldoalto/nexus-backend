@@ -1,0 +1,61 @@
+app:
+  title: "Servicos Dashboard Backend"
+  version: "0.1.0"
+
+api:
+  app_module: "app.main:app"
+  host: "127.0.0.1"
+  port: 8001
+  cors:
+    allow_origins:
+      - "*"
+    allow_credentials: true
+    allow_methods:
+      - "*"
+    allow_headers:
+      - "*"
+
+mcp:
+  name: "Servicos Dashboard MCP"
+  instructions: "Servidor MCP para gerenciar servicos Linux descritos por YAML em services_config/. As tools expostas reutilizam a logica interna da API HTTP."
+  version: "0.1.0"
+  mask_error_details: false
+
+services:
+  config_root: "services_config"
+
+workspace:
+  allowed_text_extensions:
+    - ".md"
+    - ".py"
+    - ".sh"
+    - ".txt"
+    - ".yml"
+    - ".yaml"
+  max_text_file_size_bytes: 1048576
+  info_file_name: "info.md"
+  allowed_service_id_characters: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+
+runtime:
+  directory: ".runtime"
+  server_startup_wait_seconds: 1.0
+
+executor:
+  default_timeout_seconds: 10.0
+
+logging:
+  level: "INFO"
+  directory: ".runtime/logs"
+  app_file: "app.jsonl"
+  audit_file: "audit.jsonl"
+  security_file: "security.jsonl"
+  jobs_file: "jobs.jsonl"
+  rotation_max_bytes: 3145728
+  rotation_backup_count: 5
+  command_preview_chars: 400
+
+manage_api:
+  server_module: "app.api_server"
+  default_local_host: "127.0.0.1"
+  default_network_host: "0.0.0.0"
+  default_port: 8001

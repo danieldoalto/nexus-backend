@@ -1,0 +1,34 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+.codebase-memory/
+.runtime/
+runtime/
+
+.DS_Store
+Thumbs.db
+
+.vscode/
+.idea/
+
+INSTALADOR/
+INSTALADOR.zip
+
+# Artefato do graphify (regenerável com /graphify)
+graphify-out/
+
+# Catálogo local de cada host: caminhos absolutos, IPs internos e o token de
+# sessão do `dsh web`. Fica fora do repositório e é sincronizado à parte.
+services_config/*
+!services_config/example_service/
+!services_config/example_service/**
+
+# --- Específico do ambiente do autor (não vai para o repositório público) ---
+SERVIÇOS_IA.md
+.trae/
+rsync_back.sh
+rsync_back-tf.sh
+*.bak-*
+INSTALADOR/
+INSTALADOR.zip

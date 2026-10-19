@@ -1,0 +1,766 @@
+openapi: 3.1.0
+info:
+  title: Servicos Dashboard Backend API
+  version: 0.1.0
+  summary: API REST para gerenciamento de servicos Linux e conteudo em services_config
+  description: |
+    Especificacao OpenAPI da API atual do backend de gerenciamento de servicos.
+
+    Caracteristicas atuais:
+    - descoberta de servicos via `services_config/*/service.yml`
+    - comandos Linux executados de forma assincrona
+    - acoes de servico `start`, `stop` e `restart`
+    - execucao de scripts customizados em background
+    - administracao de pastas e arquivos de servico dentro de `services_config/`
+    - sem autenticacao nesta fase inicial
+servers:
+  - url: http://127.0.0.1:8001
+    description: Ambiente local de desenvolvimento
+tags:
+  - name: Services
+    description: Leitura e controle de servicos
+  - name: Content
+    description: Administracao de pastas e arquivos de servico
+  - name: Scripts
+    description: Disparo de scripts customizados
+  - name: Jobs
+    description: Consulta de execucoes em background
+paths:
+  /api/v1/services:
+    get:
+      tags: [Services]
+      summary: Listar servicos
+      description: Retorna uma lista resumida dos servicos carregados, sem checagem de status ao vivo.
+      operationId: listServices
+      responses:
+        "200":
+          description: Lista de servicos carregados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceSummaryResponse"
+  /api/v1/services/reload:
+    post:
+      tags: [Services]
+      summary: Recarregar servicos
+      description: Rele a pasta `services_config` e reconstrói o banco em memoria de servicos sem reiniciar a aplicacao.
+      operationId: reloadServices
+      responses:
+        "200":
+          description: Resumo da recarga manual dos servicos configurados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServicesReloadResponse"
+  /api/v1/service-folders:
+    get:
+      tags: [Content]
+      summary: Listar pastas de servico
+      description: Lista as subpastas encontradas em `services_config/`, indicando metadata basica e se estao carregadas.
+      operationId: listServiceFolders
+      responses:
+        "200":
+          description: Lista de pastas de servico detectadas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceFolderSummaryResponse"
+    post:
+      tags: [Content]
+      summary: Criar pasta de servico
+      description: Cria `services_config/<id>/`, gera um `service.yml` inicial valido, inicializa o arquivo convencional `info.md` e recarrega automaticamente o cache de servicos.
+      operationId: createServiceFolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceFolderCreateRequest"
+      responses:
+        "201":
+          description: Pasta de servico criada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFolderCreateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Pasta do servico ja existe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                alreadyExists:
+                  value:
+                    detail: Service folder already exists
+  /api/v1/service-folders/{service_id}:
+    delete:
+      tags: [Content]
+      summary: Apagar pasta de servico
+      description: Remove recursivamente a pasta do servico escolhido. Exige `confirm=true`.
+      operationId: deleteServiceFolder
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - $ref: "#/components/parameters/ConfirmQuery"
+      responses:
+        "200":
+          description: Pasta do servico removida com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFolderDeleteResponse"
+        "400":
+          description: Exclusao nao confirmada ou service id invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                notConfirmed:
+                  value:
+                    detail: Deletion requires confirm=true
+        "404":
+          description: Pasta do servico nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                folderNotFound:
+                  value:
+                    detail: Service folder not found
+  /api/v1/service-folders/{service_id}/files:
+    get:
+      tags: [Content]
+      summary: Listar arquivos do servico
+      description: Lista recursivamente os arquivos de texto permitidos dentro da pasta do servico.
+      operationId: listServiceFiles
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      responses:
+        "200":
+          description: Arquivos de texto encontrados na pasta do servico
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFileListResponse"
+        "404":
+          description: Pasta do servico nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                folderNotFound:
+                  value:
+                    detail: Service folder not found
+    post:
+      tags: [Content]
+      summary: Criar arquivo de servico
+      description: Cria um novo arquivo de texto dentro da pasta do servico. Se o arquivo for `service.yml`, o conteudo e validado e o cache e recarregado.
+      operationId: createServiceFile
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceFileWriteRequest"
+      responses:
+        "201":
+          description: Arquivo criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFileOperationResponse"
+        "400":
+          description: Caminho invalido, extensao nao suportada ou `service.yml` invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pasta do servico nao encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Arquivo ja existe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                fileExists:
+                  value:
+                    detail: File already exists
+    delete:
+      tags: [Content]
+      summary: Apagar arquivo de servico
+      description: Remove um arquivo permitido dentro da pasta do servico. Se o arquivo apagado for `service.yml`, o cache e recarregado.
+      operationId: deleteServiceFile
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - $ref: "#/components/parameters/FilePathQuery"
+      responses:
+        "200":
+          description: Arquivo removido com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFileOperationResponse"
+        "400":
+          description: Caminho invalido ou extensao nao suportada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pasta do servico ou arquivo nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/service-folders/{service_id}/files/content:
+    get:
+      tags: [Content]
+      summary: Ler conteudo de arquivo
+      description: Recupera o conteudo UTF-8 de um arquivo permitido dentro da pasta do servico.
+      operationId: readServiceFile
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - $ref: "#/components/parameters/FilePathQuery"
+      responses:
+        "200":
+          description: Conteudo do arquivo solicitado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFileContentResponse"
+        "400":
+          description: Caminho invalido, extensao nao suportada ou arquivo grande demais
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pasta do servico ou arquivo nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags: [Content]
+      summary: Editar arquivo de servico
+      description: Sobrescreve totalmente um arquivo existente. Mudancas em `service.yml` sao validadas e aplicadas com recarga automatica.
+      operationId: updateServiceFile
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceFileWriteRequest"
+      responses:
+        "200":
+          description: Arquivo atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceFileOperationResponse"
+        "400":
+          description: Caminho invalido, extensao nao suportada ou `service.yml` invalido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pasta do servico ou arquivo nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/services/{service_id}:
+    get:
+      tags: [Services]
+      summary: Obter detalhes de um servico
+      description: Retorna a configuracao completa do servico, executa o comando configurado em `core_commands.status` e informa a convencao do arquivo `info.md`.
+      operationId: getService
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      responses:
+        "200":
+          description: Detalhes do servico com status atual
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceDetailResponse"
+        "404":
+          $ref: "#/components/responses/ServiceNotFound"
+  /api/v1/services/{service_id}/action:
+    post:
+      tags: [Services]
+      summary: Executar acao principal de servico
+      description: Executa uma acao rapida do servico e aguarda o termino do comando.
+      operationId: runServiceAction
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceActionRequest"
+      responses:
+        "200":
+          description: Resultado da execucao do comando
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandExecutionResponse"
+        "400":
+          description: Acao invalida ou nao configurada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/ServiceNotFound"
+  /api/v1/services/{service_id}/scripts/{script_id}/run:
+    post:
+      tags: [Scripts]
+      summary: Disparar script customizado
+      description: Inicia a execucao assincrona de um script customizado e retorna imediatamente um `job_id`.
+      operationId: runServiceScript
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - $ref: "#/components/parameters/ScriptId"
+      responses:
+        "202":
+          description: Script aceito para execucao em background
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobAcceptedResponse"
+        "404":
+          description: Servico, script ou arquivo do script nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Caminho do servico indisponivel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/jobs/{job_id}:
+    get:
+      tags: [Jobs]
+      summary: Consultar status de job
+      description: Retorna o estado atual de um script executado em background, incluindo logs capturados. Jobs em estado terminal (`completed` ou `failed`) sao consumidos por esta leitura e nao podem ser consultados novamente.
+      operationId: getJobStatus
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Status atual do job; leituras de jobs terminais consomem o resultado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStatusResponse"
+        "404":
+          description: Job nao encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  parameters:
+    ServiceId:
+      name: service_id
+      in: path
+      required: true
+      description: Identificador logico do servico e nome da pasta dentro de `services_config/`
+      schema:
+        type: string
+        minLength: 1
+      example: example_service
+    ScriptId:
+      name: script_id
+      in: path
+      required: true
+      description: Identificador do script customizado definido em `custom_scripts`
+      schema:
+        type: string
+        minLength: 1
+      example: limpar_cache
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      description: Identificador unico do job gerado ao disparar um script
+      schema:
+        type: string
+        minLength: 1
+      example: 829ae197-15d1-40b4-b6df-d9600f9c4569
+    ConfirmQuery:
+      name: confirm
+      in: query
+      required: false
+      description: Confirma a exclusao recursiva da pasta do servico
+      schema:
+        type: boolean
+        default: false
+      example: true
+    FilePathQuery:
+      name: path
+      in: query
+      required: true
+      description: Caminho relativo do arquivo dentro da pasta do servico
+      schema:
+        type: string
+        minLength: 1
+      example: notes/readme.md
+  responses:
+    ServiceNotFound:
+      description: Servico nao encontrado
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            default:
+              value:
+                detail: Service not found
+    BadRequest:
+      description: Requisicao invalida
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    CoreCommands:
+      type: object
+      additionalProperties: false
+      required: [status, start, stop, restart]
+      properties:
+        status:
+          type: string
+        start:
+          type: string
+        stop:
+          type: string
+        restart:
+          type: string
+    CustomScript:
+      type: object
+      additionalProperties: false
+      required: [id, name, type, file, timeout]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum: [bash, python]
+        file:
+          type: string
+        timeout:
+          type: integer
+          minimum: 1
+    ServiceLink:
+      type: object
+      additionalProperties: false
+      required: [id, name, url, kind, open_mode]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        url:
+          type: string
+          format: uri
+        kind:
+          type: string
+          enum: [web, admin, docs, monitoring, other]
+        open_mode:
+          type: string
+          enum: [window, tab, external]
+    ServiceSummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, tags, links]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceLink"
+    ServicesReloadResponse:
+      type: object
+      additionalProperties: false
+      required: [message, services_count, service_ids]
+      properties:
+        message:
+          type: string
+        services_count:
+          type: integer
+          minimum: 0
+        service_ids:
+          type: array
+          items:
+            type: string
+    ServiceFolderSummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [folder_name, service_id, has_service_yml, loaded, file_count]
+      properties:
+        folder_name:
+          type: string
+        service_id:
+          oneOf:
+            - type: string
+            - type: "null"
+        has_service_yml:
+          type: boolean
+        loaded:
+          type: boolean
+        file_count:
+          type: integer
+          minimum: 0
+    ServiceFolderCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          oneOf:
+            - type: string
+            - type: "null"
+        description:
+          type: string
+          default: ""
+        tags:
+          type: array
+          items:
+            type: string
+    ServiceFolderCreateResponse:
+      type: object
+      additionalProperties: false
+      required: [message, service_id, folder_path, info_file_path, reloaded]
+      properties:
+        message:
+          type: string
+        service_id:
+          type: string
+        folder_path:
+          type: string
+        info_file_path:
+          type: string
+        reloaded:
+          type: boolean
+    ServiceFolderDeleteResponse:
+      type: object
+      additionalProperties: false
+      required: [message, service_id, folder_path, reloaded]
+      properties:
+        message:
+          type: string
+        service_id:
+          type: string
+        folder_path:
+          type: string
+        reloaded:
+          type: boolean
+    ServiceFileEntryResponse:
+      type: object
+      additionalProperties: false
+      required: [path, name, extension, size]
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+        extension:
+          type: string
+        size:
+          type: integer
+          minimum: 0
+    ServiceFileListResponse:
+      type: object
+      additionalProperties: false
+      required: [service_id, files]
+      properties:
+        service_id:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceFileEntryResponse"
+    ServiceFileContentResponse:
+      type: object
+      additionalProperties: false
+      required: [service_id, path, content]
+      properties:
+        service_id:
+          type: string
+        path:
+          type: string
+        content:
+          type: string
+    ServiceFileWriteRequest:
+      type: object
+      additionalProperties: false
+      required: [path, content]
+      properties:
+        path:
+          type: string
+          minLength: 1
+        content:
+          type: string
+    ServiceFileOperationResponse:
+      type: object
+      additionalProperties: false
+      required: [message, service_id, path, reloaded]
+      properties:
+        message:
+          type: string
+        service_id:
+          type: string
+        path:
+          type: string
+        reloaded:
+          type: boolean
+    ServiceDetailResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - description
+        - tags
+        - core_commands
+        - links
+        - custom_scripts
+        - info_file_path
+        - info_file_exists
+        - status
+        - status_stdout
+        - status_stderr
+        - status_exit_code
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        core_commands:
+          $ref: "#/components/schemas/CoreCommands"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceLink"
+        custom_scripts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomScript"
+        info_file_path:
+          type: string
+        info_file_exists:
+          type: boolean
+        status:
+          type: string
+          enum: [running, stopped]
+        status_stdout:
+          type: string
+        status_stderr:
+          type: string
+        status_exit_code:
+          type: integer
+    ServiceActionRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          minLength: 1
+    CommandExecutionResponse:
+      type: object
+      additionalProperties: false
+      required: [success, stdout, stderr, exit_code]
+      properties:
+        success:
+          type: boolean
+        stdout:
+          type: string
+        stderr:
+          type: string
+        exit_code:
+          type: integer
+    JobAcceptedResponse:
+      type: object
+      additionalProperties: false
+      required: [job_id]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+    JobStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [job_id, service_id, script_id, status, exit_code, stdout, stderr]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+        script_id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed]
+        exit_code:
+          oneOf:
+            - type: integer
+            - type: "null"
+        stdout:
+          type: string
+        stderr:
+          type: string
